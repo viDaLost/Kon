@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mobile Site Builder</title>
+    <style>
+        :root {
+            --primary: #2563eb;
+            --surface: #ffffff;
+            --bg: #f3f4f6;
+            --text: #1f2937;
+            --border: #e5e7eb;
+        }
+
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            padding-bottom: 80px; /* Отступ для нижней панели */
+        }
+
+        /* --- Холст (Страница пользователя) --- */
+        #canvas {
+            min-height: 100vh;
+            background: white;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        /* Стили элементов внутри холста */
+        .block {
+            position: relative;
+            padding: 10px;
+            margin-bottom: 10px;
+            border: 2px solid transparent;
+            border-radius: 8px;
+            transition: all 0.2s;
+        }
+
+        .block:active, .block.selected {
+            border-color: var(--primary);
+            background-color: rgba(37, 99, 235, 0.05);
+        }
+
+        .block img {
+            max-width: 100%;
+            border-radius: 8px;
+            display: block;
+        }
+
+        .block h2 { margin: 0 0 10px 0; }
+        .block p { margin: 0; line-height: 1.5; }
+        .block button {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 6px;
+            font-size: 16px;
+            width: 100%;
+        }
+
+        /* --- Нижняя панель управления --- */
+        #toolbar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: var(--surface);
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: space-around;
+            padding: 10px;
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+            z-index: 100;
+        }
+
+        .tool-btn {
+            background: none;
+            border: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            font-size: 10px;
+            color: #666;
+            gap: 4px;
+            cursor: pointer;
+        }
+
+        .tool-btn span {
+            font-size: 24px;
+        }
+
+        /* --- Меню добавления (Drawer) --- */
+        #add-menu {
+            position: fixed;
+            bottom: -100%;
+            left: 0;
+            right: 0;
+            background: var(--surface);
+            border-radius: 20px 20px 0 0;
+            padding: 20px;
+            box-shadow: 0 -5px 20px rgba(0,0,0,0.1);
+            transition: bottom 0.3s ease;
+            z-index: 101;
+            padding-bottom: 40px;
+        }
+
+        #add-menu.active {
+            bottom: 0;
+        }
+
+        .menu-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        .add-item-btn {
+            padding: 15px;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            font-size: 16px;
+            text-align: center;
+            font-weight: 500;
+            cursor: pointer;
+        }
+
+        /* --- Модальное окно редактирования --- */
+        #editor-modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 200;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            width: 85%;
+            max-width: 400px;
+        }
+
+        .modal-content input, .modal-content textarea {
+            width: 100%;
+            padding: 10px;
+            margin: 10px 0;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            box-sizing: border-box;
+            font-size: 16px;
+        }
+
+        .modal-actions {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 15px;
+        }
+
+        .btn-save { background: var(--primary); color: white; border: none; padding: 10px 20px; border-radius: 6px; }
+        .btn-del { background: #ef4444; color: white; border: none; padding: 10px 20px; border-radius: 6px; }
+        .btn-move { background: #f59e0b; color: white; border: none; padding: 10px; border-radius: 6px; }
+
+        /* Оверлей закрытия меню */
+        #overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.3);
+            z-index: 90;
+        }
+        #overlay.active { display: block; }
+
+    </style>
+</head>
+<body>
+
+    <div id="canvas">
+        <div class="block" data-type="header"><h2>Привет!</h2><p>Нажми на меня, чтобы изменить.</p></div>
+    </div>
+
+    <div id="overlay"></div>
+
+    <div id="add-menu">
+        <h3>Добавить элемент</h3>
+        <div class="menu-grid">
+            <button class="add-item-btn" onclick="addBlock('header')">Заголовок</button>
+            <button class="add-item-btn" onclick="addBlock('text')">Текст</button>
+            <button class="add-item-btn" onclick="addBlock('image')">Картинка</button>
+            <button class="add-item-btn" onclick="addBlock('button')">Кнопка</button>
+        </div>
+        <button onclick="toggleAddMenu()" style="width: 100%; margin-top: 15px; padding: 10px; border: none; background: transparent; color: #666;">Закрыть</button>
+    </div>
+
+    <div id="editor-modal">
+        <div class="modal-content">
+            <h3>Редактирование</h3>
+            <div id="editor-inputs"></div>
+            
+            <div style="margin-top:10px; display:flex; gap:10px; justify-content: center;">
+                 <button class="btn-move" onclick="moveBlock(-1)">⬆</button>
+                 <button class="btn-move" onclick="moveBlock(1)">⬇</button>
+            </div>
+
+            <div class="modal-actions">
+                <button class="btn-del" onclick="deleteBlock()">Удалить</button>
+                <button class="btn-save" onclick="saveBlock()">Сохранить</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toolbar">
+        <button class="tool-btn" onclick="toggleAddMenu()">
+            <span>➕</span>
+            Добавить
+        </button>
+        <button class="tool-btn" onclick="exportSite()">
+            <span>💾</span>
+            Экспорт
+        </button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const addMenu = document.getElementById('add-menu');
+        const overlay = document.getElementById('overlay');
+        const editorModal = document.getElementById('editor-modal');
+        const editorInputs = document.getElementById('editor-inputs');
+
+        let currentBlock = null;
+
+        // --- Управление UI ---
+
+        function toggleAddMenu() {
+            addMenu.classList.toggle('active');
+            overlay.classList.toggle('active');
+        }
+
+        overlay.onclick = () => {
+            addMenu.classList.remove('active');
+            overlay.classList.remove('active');
+            editorModal.style.display = 'none';
+        };
+
+        // --- Логика блоков ---
+
+        function createBlockElement(type, content = {}) {
+            const div = document.createElement('div');
+            div.className = 'block';
+            div.dataset.type = type;
+            
+            // Заполнение контента
+            if (type === 'header') {
+                div.innerHTML = `<h2>${content.title || 'Новый заголовок'}</h2><p>${content.subtitle || 'Подзаголовок'}</p>`;
+            } else if (type === 'text') {
+                div.innerHTML = `<p>${content.text || 'Введите ваш текст здесь...'}</p>`;
+            } else if (type === 'image') {
+                const src = content.src || 'https://via.placeholder.com/400x200';
+                div.innerHTML = `<img src="${src}" alt="Image">`;
+            } else if (type === 'button') {
+                div.innerHTML = `<button>${content.label || 'Нажми меня'}</button>`;
+            }
+
+            // Добавляем событие клика для редактирования
+            div.onclick = (e) => openEditor(div);
+            return div;
+        }
+
+        function addBlock(type) {
+            const block = createBlockElement(type);
+            canvas.appendChild(block);
+            toggleAddMenu();
+            // Скролл вниз
+            window.scrollTo(0, document.body.scrollHeight);
+        }
+
+        // --- Редактор ---
+
+        function openEditor(block) {
+            currentBlock = block;
+            const type = block.dataset.type;
+            editorInputs.innerHTML = '';
+            editorModal.style.display = 'flex';
+
+            if (type === 'header') {
+                const h2 = block.querySelector('h2').innerText;
+                const p = block.querySelector('p').innerText;
+                editorInputs.innerHTML = `
+                    <label>Заголовок</label><input id="edit-1" value="${h2}">
+                    <label>Подзаголовок</label><input id="edit-2" value="${p}">
+                `;
+            } else if (type === 'text') {
+                const text = block.querySelector('p').innerText;
+                editorInputs.innerHTML = `<label>Текст</label><textarea id="edit-1" rows="5">${text}</textarea>`;
+            } else if (type === 'image') {
+                const src = block.querySelector('img').src;
+                editorInputs.innerHTML = `<label>Ссылка на картинку</label><input id="edit-1" value="${src}">`;
+            } else if (type === 'button') {
+                const label = block.querySelector('button').innerText;
+                editorInputs.innerHTML = `<label>Название кнопки</label><input id="edit-1" value="${label}">`;
+            }
+        }
+
+        function saveBlock() {
+            if (!currentBlock) return;
+            const type = currentBlock.dataset.type;
+            const val1 = document.getElementById('edit-1').value;
+
+            if (type === 'header') {
+                const val2 = document.getElementById('edit-2').value;
+                currentBlock.querySelector('h2').innerText = val1;
+                currentBlock.querySelector('p').innerText = val2;
+            } else if (type === 'text') {
+                currentBlock.querySelector('p').innerText = val1;
+            } else if (type === 'image') {
+                currentBlock.querySelector('img').src = val1;
+            } else if (type === 'button') {
+                currentBlock.querySelector('button').innerText = val1;
+            }
+
+            editorModal.style.display = 'none';
+            currentBlock = null;
+        }
+
+        function deleteBlock() {
+            if (currentBlock) {
+                currentBlock.remove();
+                editorModal.style.display = 'none';
+                currentBlock = null;
+            }
+        }
+
+        function moveBlock(direction) {
+            if (!currentBlock) return;
+            if (direction === -1 && currentBlock.previousElementSibling) {
+                currentBlock.parentNode.insertBefore(currentBlock, currentBlock.previousElementSibling);
+            } else if (direction === 1 && currentBlock.nextElementSibling) {
+                currentBlock.parentNode.insertBefore(currentBlock.nextElementSibling, currentBlock);
+            }
+        }
+
+        // --- Экспорт ---
+
+        function exportSite() {
+            // Клонируем холст, чтобы очистить служебные классы перед экспортом
+            const clone = canvas.cloneNode(true);
+            const blocks = clone.querySelectorAll('.block');
+            blocks.forEach(b => {
+                b.classList.remove('block'); // Убираем границы редактора
+                b.removeAttribute('onclick'); // Убираем скрипты редактора
+                b.style.marginBottom = '20px';
+            });
+
+            const htmlContent = `
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Мой сайт</title>
+<style>body{font-family:sans-serif;padding:20px;max-width:600px;margin:0 auto;} img{max-width:100%;border-radius:8px;} button{background:#2563eb;color:white;border:none;padding:10px 20px;border-radius:6px;width:100%;font-size:16px;}</style>
+</head>
+<body>
+${clone.innerHTML}
+</body>
+</html>`;
+            
+            console.log(htmlContent);
+            alert("HTML код выведен в консоль браузера! (В реальном приложении здесь будет скачивание файла)");
+        }
+    </script>
+</body>
+</html>
